@@ -1,0 +1,41 @@
+#!/bin/sh
+# pr0t31n-run — exec a tool script under the newest usable python3 on disk.
+#
+# "Usable" = Python >= 3.10 with a working hashlib.scrypt (OpenSSL, not the
+# LibreSSL build Apple ships). Picks the highest version found. This lets the
+# pr0t31n CLI tools run correctly even when launched via sudo, whose secure_path
+# resolves `python3` to Apple's old /usr/bin/python3 (3.9). On Linux (Kali/
+# Ubuntu) the system python3 is already modern, so it is chosen unchanged.
+#
+# Usage: pr0t31n-run /path/to/tool.py [args...]
+set -u
+
+_best=""; _best_key=0
+_consider() {
+    _c=$1
+    [ -n "$_c" ] || return 0
+    command -v "$_c" >/dev/null 2>&1 || return 0
+    _k=$("$_c" - <<'PY' 2>/dev/null
+import sys, hashlib
+ok = sys.version_info[:2] >= (3, 10) and hasattr(hashlib, "scrypt")
+print("%d%03d" % (sys.version_info[0], sys.version_info[1]) if ok else "0")
+PY
+)
+    _k=${_k:-0}
+    if [ "$_k" -gt "$_best_key" ] 2>/dev/null; then _best_key=$_k; _best=$_c; fi
+}
+
+for _p in \
+    /opt/homebrew/bin/python3.* /usr/local/bin/python3.* /usr/bin/python3.* \
+    "$(command -v python3 2>/dev/null)" \
+    /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3
+do
+    _consider "$_p"
+done
+
+if [ -z "$_best" ]; then
+    echo "pr0t31n-run: no Python 3.10+ with hashlib.scrypt found on this system." >&2
+    echo "  Install a modern Python (macOS: 'brew install python'; Linux: your distro's python3)." >&2
+    exit 1
+fi
+exec "$_best" "$@"
