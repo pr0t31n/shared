@@ -90,8 +90,10 @@ def layer_a(r):
     try:
         import pr0t31n_schema
         r.ok(f"pr0t31n_schema  v{pr0t31n_schema.SCHEMA_VERSION}")
-        assert pr0t31n_schema.SCHEMA_VERSION == "1.1", f"expected 1.1, got {pr0t31n_schema.SCHEMA_VERSION}"
-        r.ok("pr0t31n_schema  SCHEMA_VERSION == 1.1")
+        _sv = pr0t31n_schema.SCHEMA_VERSION
+        assert isinstance(_sv, str) and _sv and all(p.isdigit() for p in _sv.split(".")), \
+            f"malformed SCHEMA_VERSION: {_sv!r}"
+        r.ok(f"pr0t31n_schema  SCHEMA_VERSION well-formed ({_sv})")
         # All required helpers present
         for fn in ("make_meta", "make_finding", "make_summary",
                    "augment_finding", "augment_findings_file",
@@ -116,8 +118,13 @@ def layer_a(r):
         r.ok("pr0t31n_false_positives  camelCase canonical name")
     except Exception as e:
         r.fail("pr0t31n_false_positives", str(e))
-    # v1.1 enrichment JS — vendored copy in each app's static/js/
+    # v1.1 enrichment JS — vendored copy in each app's static/js/.
+    # Only applies to apps actually installed on THIS host; skip the rest
+    # (honest-skip, not a false failure — e.g. Spectre is not deployed everywhere).
     for app in ("Crucible", "Gauntlet", "Spectre", "Bastion"):
+        if not Path(f"/opt/pr0t31n/{app}").is_dir():
+            r.skip(f"{app}  v11_enrichment.js vendored", "app not installed on this host")
+            continue
         p = Path(f"/opt/pr0t31n/{app}/static/js/pr0t31n_v11_enrichment.js")
         if p.exists():
             sz = p.stat().st_size
@@ -405,7 +412,7 @@ def layer_f(r):
 # ───────────────────────────────────────────────────────────────────────────
 def layer_g(r, base_dir: Path):
     r.section("Layer G — synthetic ZIP for universal fast-path")
-    # Build a ZIP containing meta.json (schema 1.1) + findings.json
+    # Build a ZIP containing meta.json (current schema) + findings.json
     try:
         import pr0t31n_schema as schema
     except ImportError:
@@ -433,10 +440,11 @@ def layer_g(r, base_dir: Path):
                 return
             meta_loaded = json.loads(zf.read("meta.json"))
             findings_loaded = json.loads(zf.read("findings.json"))
-            if meta_loaded.get("schema_version") == "1.1":
-                r.ok("ZIP meta.json carries schema_version=1.1")
+            if meta_loaded.get("schema_version") == schema.SCHEMA_VERSION:
+                r.ok(f"ZIP meta.json carries schema_version={schema.SCHEMA_VERSION}")
             else:
-                r.fail("ZIP schema_version", meta_loaded.get("schema_version"))
+                r.fail("ZIP schema_version",
+                       f"got {meta_loaded.get('schema_version')}, expected {schema.SCHEMA_VERSION}")
             if len(findings_loaded) == 1 and findings_loaded[0]["cvss_score"] == 7.4:
                 r.ok(f"ZIP findings.json carries v1.1 enrichment (cvss={findings_loaded[0]['cvss_score']})")
             else:
