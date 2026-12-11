@@ -201,7 +201,10 @@ def write_universal_findings(run_dir: str | Path,
         f = dict(f)
         f["risk"] = normalize_risk(f.get("risk"))
         fixed.append(f)
-    return _us.write_universal_findings(run_dir, fixed, tool=tool, version=version)
+    # NB: the current schema.write_universal_findings signature is (…, tool, scope, phase)
+    # and does NOT accept `version` (tool version is recorded in meta.json). Keep accepting
+    # `version` for caller compatibility but do not forward it, or findings.json never writes.
+    return _us.write_universal_findings(run_dir, fixed, tool=tool)
 
 
 def write_summary(run_dir: str | Path, summary: dict) -> Path | None:
