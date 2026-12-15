@@ -1,2 +1,3 @@
 __pycache__/
-__pycache__/
+# Offline vulnerability DB built by quill --sca-update (rebuildable, ~50 MB)
+.vulndb/
